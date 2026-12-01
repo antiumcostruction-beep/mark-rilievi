@@ -18,7 +18,8 @@ struct RilievoView: View {
 
     var body: some View {
         ZStack {
-            CameraView(sessione: motore.arSessione, verdi: motore.puntiVerdi, versione: motore.versioneVerdi).ignoresSafeArea()
+            CameraView(sessione: motore.arSessione, verdi: motore.maglia.isEmpty ? motore.puntiVerdi : [], versione: motore.versioneVerdi,
+                       maglia: motore.maglia, versioneMaglia: motore.versioneMaglia).ignoresSafeArea()
 
             VStack(spacing: 10) {
                 // guida in alto
@@ -37,7 +38,7 @@ struct RilievoView: View {
                         Etichetta(icona: scelta.tipo.icona, testo: scelta.tipo == .strada ? "Strada / scavo" : "Stanza \(motore.numeroStanza)")
                         Etichetta(icona: "camera", testo: "\(motore.numeroFoto) foto")
                         Etichetta(icona: "circle.grid.3x3", testo: puntiTesto)
-                        Etichetta(icona: "checkmark.seal", testo: "Nuvola fitta \(Int(motore.completezza * 100))%")
+                        Etichetta(icona: "checkmark.seal", testo: "Stanza coperta \(Int(motore.completezza * 100))%")
                     }
                     Spacer()
                     MiniPianta(tratti: motore.tratti, percorso: motore.percorso,
@@ -203,8 +204,25 @@ struct CameraView: UIViewRepresentable {
     let sessione: ARSession
     var verdi: [SIMD3<Float>] = []
     var versione: Int = 0
+    var maglia: [ARMeshAnchor] = []
+    var versioneMaglia: Int = 0
 
-    final class Coordinatore { var versione = -1; let nodo = SCNNode() }
+    final class Coordinatore {
+        var versione = -1
+        var versioneMaglia = -1
+        let nodo = SCNNode()
+        let nodoMaglia = SCNNode()
+        var cache: [UUID: (nodo: SCNNode, vertici: Int, facce: Int)] = [:]
+        let materiale: SCNMaterial = {
+            let m = SCNMaterial()
+            m.lightingModel = .constant
+            m.diffuse.contents = UIColor(red: 0.20, green: 0.78, blue: 1.0, alpha: 1)
+            m.transparency = 0.38          // azzurro trasparente: si vede ancora la stanza sotto
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+            return m
+        }()
+    }
     func makeCoordinator() -> Coordinatore { Coordinatore() }
 
     func makeUIView(context: Context) -> ARSCNView {
@@ -214,11 +232,13 @@ struct CameraView: UIViewRepresentable {
         v.rendersCameraGrain = false
         v.scene = SCNScene()
         v.scene.rootNode.addChildNode(context.coordinator.nodo)
+        v.scene.rootNode.addChildNode(context.coordinator.nodoMaglia)
         return v
     }
 
     func updateUIView(_ uiView: ARSCNView, context: Context) {
         let c = context.coordinator
+        aggiornaMaglia(c)
         guard c.versione != versione else { return }
         c.versione = versione
         guard !verdi.isEmpty else { c.nodo.geometry = nil; return }
@@ -237,5 +257,40 @@ struct CameraView: UIViewRepresentable {
         m.writesToDepthBuffer = false
         g.materials = [m]
         c.nodo.geometry = g
+    }
+    /// Disegna in azzurro trasparente le superfici che il laser ha già preso (maglia 3D di ARKit).
+    private func aggiornaMaglia(_ c: Coordinatore) {
+        guard c.versioneMaglia != versioneMaglia else { return }
+        c.versioneMaglia = versioneMaglia
+        let presenti = Set(maglia.map { $0.identifier })
+        for (id, voce) in c.cache where !presenti.contains(id) {
+            voce.nodo.removeFromParentNode()
+            c.cache[id] = nil
+        }
+        for a in maglia {
+            let g = a.geometry
+            let nv = g.vertices.count, nf = g.faces.count
+            if let voce = c.cache[a.identifier] {
+                voce.nodo.simdTransform = a.transform
+                if voce.vertici == nv && voce.facce == nf { continue }
+            }
+            guard nv > 0, nf > 0 else { continue }
+            let v = g.vertices, f = g.faces
+            let datiV = Data(bytes: v.buffer.contents().advanced(by: v.offset), count: v.stride * nv)
+            let sorgente = SCNGeometrySource(data: datiV, semantic: .vertex, vectorCount: nv,
+                                             usesFloatComponents: true, componentsPerVector: 3,
+                                             bytesPerComponent: MemoryLayout<Float>.size,
+                                             dataOffset: 0, dataStride: v.stride)
+            let datiF = Data(bytes: f.buffer.contents(), count: f.bytesPerIndex * f.indexCountPerPrimitive * nf)
+            let elemento = SCNGeometryElement(data: datiF, primitiveType: .triangles, primitiveCount: nf, bytesPerIndex: f.bytesPerIndex)
+            let geo = SCNGeometry(sources: [sorgente], elements: [elemento])
+            geo.materials = [c.materiale]
+            let nodo = c.cache[a.identifier]?.nodo ?? SCNNode()
+            nodo.geometry = geo
+            nodo.simdTransform = a.transform
+            nodo.renderingOrder = 10
+            if nodo.parent == nil { c.nodoMaglia.addChildNode(nodo) }
+            c.cache[a.identifier] = (nodo, nv, nf)
+        }
     }
 }

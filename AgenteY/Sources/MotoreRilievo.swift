@@ -35,6 +35,8 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
     @Published var celleCopertura: [CellaCopertura] = []   // pianta della copertura (25 cm)
     @Published var puntiVerdi: [SIMD3<Float>] = []         // zone già rilevate, mostrate sulla fotocamera
     @Published var versioneVerdi = 0
+    @Published var maglia: [ARMeshAnchor] = []             // superfici già prese dal laser, mostrate in azzurro
+    @Published var versioneMaglia = 0
     @Published var completezza: Double = 0                 // 0...1 "Nuvola fitta"
 
     /// Sessione ARKit nostra (con profondità del laser e maglia 3D), passata a RoomPlan.
@@ -258,6 +260,12 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
             let ang = atan2(avanti.x, avanti.z) * 180 / .pi + 180
             settori.insert(Int(ang / 10) % 36)
             copertura = Double(settori.count) / 36
+        }
+
+        // strato azzurro: le superfici già prese dal laser (2 volte al secondo)
+        if tick % 5 == 0 {
+            let m = f.anchors.compactMap { $0 as? ARMeshAnchor }
+            if !m.isEmpty { maglia = m; versioneMaglia += 1 }
         }
 
         // nuvola di punti (3 volte al secondo)
