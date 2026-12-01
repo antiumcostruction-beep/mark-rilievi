@@ -19,8 +19,7 @@ struct RilievoView: View {
     var body: some View {
         ZStack {
             CameraView(sessione: motore.arSessione, verdi: motore.maglia.isEmpty ? motore.puntiVerdi : [], versione: motore.versioneVerdi,
-                       maglia: motore.maglia, versioneMaglia: motore.versioneMaglia,
-                       conLinee: !motore.inRisparmio).ignoresSafeArea()
+                       maglia: motore.maglia, versioneMaglia: motore.versioneMaglia).ignoresSafeArea()
 
             VStack(spacing: 10) {
                 // guida in alto
@@ -207,7 +206,6 @@ struct CameraView: UIViewRepresentable {
     var versione: Int = 0
     var maglia: [ARMeshAnchor] = []
     var versioneMaglia: Int = 0
-    var conLinee: Bool = true
 
     final class Coordinatore {
         var versione = -1
@@ -299,14 +297,14 @@ struct CameraView: UIViewRepresentable {
             geo.materials = [c.materiale]
             let nodo = c.cache[a.identifier]?.nodo ?? SCNNode()
             nodo.geometry = geo
-            if conLinee {
+            do {
                 let linee = geo.copy() as! SCNGeometry
                 linee.materials = [c.materialeLinee]
                 let figlio = nodo.childNodes.first ?? SCNNode()
                 figlio.geometry = linee
                 figlio.renderingOrder = 11
                 if figlio.parent == nil { nodo.addChildNode(figlio) }
-            } else { nodo.childNodes.first?.geometry = nil }
+            }
             nodo.simdTransform = a.transform
             nodo.renderingOrder = 10
             if nodo.parent == nil { c.nodoMaglia.addChildNode(nodo) }

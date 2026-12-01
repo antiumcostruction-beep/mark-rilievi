@@ -59,10 +59,6 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
     private let torciaAuto: Bool
     private let guidaVoce: Bool
     private let vibrazione: Bool
-    private let risparmio: Bool
-    private var luminositaIniziale: CGFloat?
-    var inRisparmio: Bool { risparmio }
-    private var m: Int { risparmio ? 2 : 1 }      // modo risparmio: aggiornamenti dimezzati
 
     private var timer: Timer?
     private var stanze: [CapturedRoom] = []
@@ -104,7 +100,6 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
         torciaAuto = d.object(forKey: Chiave.torcia) as? Bool ?? true
         guidaVoce = d.object(forKey: Chiave.voce) as? Bool ?? true
         vibrazione = d.object(forKey: Chiave.vibrazione) as? Bool ?? true
-        risparmio = d.object(forKey: Chiave.risparmio) as? Bool ?? false
 
         strada = scelta.tipo == .strada
         nomeCartella = Archivio.nomeCartella(data: inizio, scelta: scelta)
@@ -139,7 +134,6 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
         try? FileManager.default.createDirectory(at: cartella, withIntermediateDirectories: true)
         UIApplication.shared.isIdleTimerDisabled = true
         if vibrazione { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-        if risparmio { luminositaIniziale = UIScreen.main.brightness; UIScreen.main.brightness = min(UIScreen.main.brightness, 0.4) }
         avviaStanza()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.leggiFrame() }
     }
@@ -236,7 +230,6 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
         if strada || fase == .ripasso || fase == .sceltaRipasso { arSessione.pause() } else { sessione.stop() }
         accendiTorcia(false)
         UIApplication.shared.isIdleTimerDisabled = false
-        if let l = luminositaIniziale { UIScreen.main.brightness = l; luminositaIniziale = nil }
         try? FileManager.default.removeItem(at: cartella)
     }
 
@@ -270,13 +263,13 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
         }
 
         // strato azzurro: le superfici già prese dal laser (2 volte al secondo)
-        if tick % (5 * m) == 0 {
+        if tick % 5 == 0 {
             let ma = f.anchors.compactMap { $0 as? ARMeshAnchor }
             if !ma.isEmpty { maglia = ma; versioneMaglia += 1 }
         }
 
         // nuvola di punti (3 volte al secondo)
-        if tracciamentoOk, tick % (3 * m) == 0 {
+        if tracciamentoOk, tick % 3 == 0 {
             frameLetti += 1
             let punti = LetturaFrame.punti(da: f, passo: qualita.passo, distanzaMax: distanzaMax)
             if !punti.isEmpty { framePerProfondita += 1 }
@@ -285,7 +278,7 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
         }
 
         // ripiego ogni 3 s: se la profondità non arriva, prendo i punti della maglia 3D
-        if tick % (30 * m) == 0 {
+        if tick % 30 == 0 {
             let n = f.anchors.reduce(0) { $0 + ($1 is ARMeshAnchor ? 1 : 0) }
             maglieViste = max(maglieViste, n)
             if framePerProfondita < 5, n > 0 {
@@ -311,7 +304,7 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
         }
 
         // guida della nuvola, una volta al secondo
-        if tick % (10 * m) == 0 { guidaNuvola(frame: f, pos: pos, avanti: avanti, tracciamentoOk: tracciamentoOk, soloLaser: soloLaser) }
+        if tick % 10 == 0 { guidaNuvola(frame: f, pos: pos, avanti: avanti, tracciamentoOk: tracciamentoOk, soloLaser: soloLaser) }
         if soloLaser { return }
 
         // consiglio se dopo un po' non vedo ancora muri
@@ -508,7 +501,6 @@ final class MotoreRilievo: NSObject, ObservableObject, RoomCaptureSessionDelegat
         arSessione.pause()
         accendiTorcia(false)
         UIApplication.shared.isIdleTimerDisabled = false
-        if let l = luminositaIniziale { UIScreen.main.brightness = l; luminositaIniziale = nil }
         let stanzeCopia = stanze
         let percorsoCopia = percorso3D
         let durata = Int(Date().timeIntervalSince(inizio))
