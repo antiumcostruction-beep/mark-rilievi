@@ -22,6 +22,7 @@ enum Chiave {
     static let torcia = "torciaAlBuio"
     static let voce = "guidaVoce"
     static let vibrazione = "vibrazione"
+    static let risparmio = "risparmioBatteria"
     static let invioAuto = "invioAutomatico"
     static let indirizzoMark = "indirizzoMark"
     static let gettone = "gettoneMark"
@@ -37,6 +38,7 @@ struct ImpostazioniView: View {
     @AppStorage(Chiave.torcia) private var torcia = true
     @AppStorage(Chiave.voce) private var voce = true
     @AppStorage(Chiave.vibrazione) private var vibrazione = true
+    @AppStorage(Chiave.risparmio) private var risparmio = false
     @AppStorage(Chiave.invioAuto) private var invioAuto = true
     @AppStorage(Chiave.indirizzoMark) private var indirizzo = ""
     @EnvironmentObject var collegamento: Collegamento
@@ -64,6 +66,11 @@ struct ImpostazioniView: View {
                         }
                     }
                     Toggle("Torcia al buio", isOn: $torcia)
+                }
+                Section {
+                    Toggle("Modo risparmio batteria", isOn: $risparmio)
+                } footer: {
+                    Text("Meno aggiornamenti al secondo, schermo meno luminoso e niente linee dei triangoli. La nuvola resta buona, ma la guida è un po' più lenta.")
                 }
                 Section("Guida") {
                     Toggle("Guida a voce", isOn: $voce)

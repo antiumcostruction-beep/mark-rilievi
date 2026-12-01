@@ -19,7 +19,8 @@ struct RilievoView: View {
     var body: some View {
         ZStack {
             CameraView(sessione: motore.arSessione, verdi: motore.maglia.isEmpty ? motore.puntiVerdi : [], versione: motore.versioneVerdi,
-                       maglia: motore.maglia, versioneMaglia: motore.versioneMaglia).ignoresSafeArea()
+                       maglia: motore.maglia, versioneMaglia: motore.versioneMaglia,
+                       conLinee: !motore.inRisparmio).ignoresSafeArea()
 
             VStack(spacing: 10) {
                 // guida in alto
@@ -206,6 +207,7 @@ struct CameraView: UIViewRepresentable {
     var versione: Int = 0
     var maglia: [ARMeshAnchor] = []
     var versioneMaglia: Int = 0
+    var conLinee: Bool = true
 
     final class Coordinatore {
         var versione = -1
@@ -218,6 +220,16 @@ struct CameraView: UIViewRepresentable {
             m.lightingModel = .constant
             m.diffuse.contents = UIColor(red: 0.20, green: 0.78, blue: 1.0, alpha: 1)
             m.transparency = 0.38          // azzurro trasparente: si vede ancora la stanza sotto
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+            return m
+        }()
+        let materialeLinee: SCNMaterial = {
+            let m = SCNMaterial()
+            m.lightingModel = .constant
+            m.diffuse.contents = UIColor(red: 0.85, green: 0.97, blue: 1.0, alpha: 1)
+            m.transparency = 0.6
+            m.fillMode = .lines            // i lati dei triangoli
             m.isDoubleSided = true
             m.writesToDepthBuffer = false
             return m
@@ -287,6 +299,14 @@ struct CameraView: UIViewRepresentable {
             geo.materials = [c.materiale]
             let nodo = c.cache[a.identifier]?.nodo ?? SCNNode()
             nodo.geometry = geo
+            if conLinee {
+                let linee = geo.copy() as! SCNGeometry
+                linee.materials = [c.materialeLinee]
+                let figlio = nodo.childNodes.first ?? SCNNode()
+                figlio.geometry = linee
+                figlio.renderingOrder = 11
+                if figlio.parent == nil { nodo.addChildNode(figlio) }
+            } else { nodo.childNodes.first?.geometry = nil }
             nodo.simdTransform = a.transform
             nodo.renderingOrder = 10
             if nodo.parent == nil { c.nodoMaglia.addChildNode(nodo) }
